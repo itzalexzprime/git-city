@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createLibrary } from '../src/library.js'
+import { shareOne } from '../src/repos.js'
 import { listSaved } from '../src/repos.js'
 
 const home = { name: 'demo', commits: [], files: [] }
@@ -88,4 +89,17 @@ test('saved repositories keep their real names, unfinished folders are skipped',
   mkdirSync(join(root, 'me', 'nothing.git'))
   assert.deepEqual((await listSaved(root)).map((r) => r.name).sort(), ['Facebook/React', 'Me/dots.js', 'old/moved'])
   assert.deepEqual(await listSaved(join(root, 'missing')), [])
+})
+
+test('questions are shared, but never across a change of account', async () => {
+  const answers = []
+  const shared = shareOne(() => new Promise((resolve) => { answers.push(resolve) }))
+  const [a, b] = [shared.ask(), shared.ask()]
+  shared.forget()
+  const c = shared.ask()
+  answers[0]('old')
+  await a
+  assert.equal(shared.ask(), c) // the old answer must not clear the new question
+  answers[1]('new')
+  assert.deepEqual([await a, await b, await c, answers.length], ['old', 'old', 'new', 2])
 })

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { readHistory } from '../src/history.js'
+import { getAccount, signIn, signInWithPowerShell } from '../src/account.js'
+import { openBrowser } from '../src/browser.js'
 import { stopAll } from '../src/command.js'
+import { readHistory } from '../src/history.js'
 import { createLibrary } from '../src/library.js'
 import { fetchRepo, parseTarget, sweep } from '../src/repo.js'
-import { listMine, listSaved } from '../src/repos.js'
+import { listSaved, mine } from '../src/repos.js'
 import { startServer } from '../src/server.js'
 
 const USAGE = `Usage: git-city <owner/repo or folder> [--port 4173] [--no-open]
@@ -13,13 +14,8 @@ const USAGE = `Usage: git-city <owner/repo or folder> [--port 4173] [--no-open]
   git-city expressjs/express
   git-city .`
 
+const WINDOWS = process.platform === 'win32'
 const log = (text) => process.stdout.write(`${text}\n`)
-
-function openBrowser(url) {
-  const [file, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
-    : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]]
-  spawn(file, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref()
-}
 
 async function serve(city, port) {
   try {
@@ -57,8 +53,14 @@ try {
   const library = createLibrary({ name: target.name, stale, ...history }, { homeSlug: target.slug })
   // A folder from the command line has no GitHub name, so the page returns to it through "/".
   const home = target.dir ? [{ name: target.name, home: true }] : []
-  const repos = { mine: listMine, saved: async () => [...home, ...await listSaved()] }
-  const { port } = await serve({ library, repos }, wanted)
+  const repos = { mine: mine.ask, saved: async () => [...home, ...await listSaved()] }
+  const account = {
+    get: async () => ({ ...await getAccount(), powershell: WINDOWS }),
+    // After either one, the list belongs to the previous account.
+    signIn: (options) => signIn(options).finally(mine.forget),
+    signInWithPowerShell: WINDOWS && ((options) => signInWithPowerShell(options).finally(mine.forget)),
+  }
+  const { port } = await serve({ library, repos, account }, wanted)
   const url = `http://localhost:${port}`
   log(`${history.commits.length} commits, ${history.files.length} files\nYour city is at ${url} (Ctrl+C to stop)`)
   if (!values['no-open']) openBrowser(url)

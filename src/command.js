@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 
 // Nobody is there to answer a login prompt, so git and gh must fail instead of asking.
-const QUIET = { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GH_PROMPT_DISABLED: '1', LANGUAGE: 'en' }
+const QUIET = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', GCM_INTERACTIVE: 'never', GH_PROMPT_DISABLED: '1', LANGUAGE: 'en' }
 export const STOPPED = 'The download was stopped.'
 const PHASES = { 'Receiving objects': 'Downloading', 'Resolving deltas': 'Unpacking' }
 
@@ -34,12 +34,13 @@ function readProgress(text, progress) {
   if (found) progress({ text: PHASES[found[1]], percent: Number(found[2]) })
 }
 
-export function command(file, args, { signal, progress } = {}) {
+export function command(file, args, { signal, progress, watch, input } = {}) {
   let child
   const result = new Promise((resolve, reject) => {
     if (closing || signal?.aborted) throw new Error(STOPPED)
     // On macOS and Linux a group of its own lets killTree reach every program in it.
-    child = spawn(file, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WINDOWS, env: { ...process.env, ...QUIET } })
+    child = spawn(file, args, { stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true, detached: !WINDOWS, env: { ...process.env, ...QUIET } })
+    child.stdin?.on('error', () => {}).end(input)
     const stop = () => killTree(child)
     signal?.addEventListener('abort', stop, { once: true })
     let out = ''
@@ -48,6 +49,7 @@ export function command(file, args, { signal, progress } = {}) {
     child.stderr.setEncoding('utf8').on('data', (d) => {
       errors = (errors + d).slice(-4000)
       if (progress) readProgress(errors, progress)
+      watch?.(errors)
     })
     child.on('error', (error) => {
       reject(error.code === 'ENOENT' ? new Error(`"${file}" is not installed or not on your PATH.`) : error)

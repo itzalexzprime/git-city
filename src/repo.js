@@ -18,15 +18,30 @@ export function parseTarget(target) {
   return { slug, name: slug }
 }
 
+export const isMissing = (message) => /^"gh" is not installed/.test(message)
+export const isSignedOut = (message) => /gh auth login|HTTP 401|Bad credentials/i.test(message)
+
 export function explain(message, slug) {
   if (/Could not resolve to a Repository|HTTP 404/i.test(message)) return `GitHub has no repository named ${slug} that your account can open.`
-  if (/gh auth login|HTTP 401|Bad credentials/i.test(message)) return 'You are not signed in to GitHub. Run "gh auth login" in a terminal, then try again.'
+  if (isSignedOut(message)) return 'You are not signed in to GitHub.'
+  if (/could not read Username|Authentication failed|terminal prompts disabled|Repository not found/i.test(message)) {
+    return `There is no public repository named ${slug}. If it is private, sign in first.`
+  }
   if (/error connecting|RPC failed|early EOF|unexpected disconnect|Connection was reset|Could not resolve host|no such host|dial tcp|timed? ?out/i.test(message)) return 'GitHub could not be reached. Check your connection, then try again.'
   return message
 }
 
-const cloneWithGh = (slug, dir, options) => command('gh', ['repo', 'clone', slug, dir, '--', '--bare', '--progress'], options)
-  .catch((error) => { throw new Error(explain(error.message, slug)) })
+async function cloneFromGitHub(slug, dir, options) {
+  try {
+    await command('gh', ['repo', 'clone', slug, dir, '--', '--bare', '--progress'], options).catch((error) => {
+      if (!isSignedOut(error.message) && !isMissing(error.message)) throw error
+      // Public repositories need no login.
+      return command('git', ['-c', 'credential.helper=', 'clone', '--bare', '--progress', `https://github.com/${slug}.git`, dir], options)
+    })
+  } catch (error) {
+    throw new Error(explain(error.message, slug))
+  }
+}
 
 async function isComplete(dir) {
   if (!existsSync(join(dir, 'HEAD'))) return false
@@ -92,7 +107,7 @@ async function cloneInto(dir, slug, clone, options) {
   }
 }
 
-export async function fetchRepo(target, log, { root = CACHE, clone = cloneWithGh, signal, progress, onStale } = {}) {
+export async function fetchRepo(target, log, { root = CACHE, clone = cloneFromGitHub, signal, progress, onStale } = {}) {
   if (target.dir) return target.dir
   const dir = join(root, `${target.slug.toLowerCase()}.git`)
   const options = { signal, progress }

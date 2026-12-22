@@ -1,5 +1,6 @@
 // The website replaces this file with site/open.js, which has no local server to talk to.
 export const CAN_DOWNLOAD = true
+export const setupCommand = null
 const LOST = 'The connection to git-city was lost. Check that it is still running in your terminal.'
 
 // The city of a repository, or of the starting one. Null when the server does not have it yet.
@@ -21,11 +22,11 @@ async function* readLines(body) {
   }
 }
 
-// Asks the local server to download a repository. Resolves with its name once the city can be shown.
-export async function openRepo(repo, { signal, progress }) {
+// Starts something slow on the local server, and passes on what it reports until it is { done } or { error }.
+async function ask(path, body, { signal, progress }) {
   try {
-    const response = await fetch('open', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repo }), signal,
+    const response = await fetch(path, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal,
     })
     if (!response.ok) {
       const answer = await response.json().catch(() => ({}))
@@ -41,6 +42,13 @@ export async function openRepo(repo, { signal, progress }) {
     return signal.aborted ? { stopped: true } : { error: LOST }
   }
 }
+
+export const openRepo = (repo, options) => ask('open', { repo }, options)
+export const signIn = (options) => ask('sign-in', {}, options)
+export const signInWithPowerShell = (options) => ask('sign-in/powershell', {}, options)
+
+// { login: name }, { login: null } when signed out, or no login when unknown. `powershell` is true on Windows.
+export const loadAccount = () => fetch('account.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
 
 export async function loadList(name) {
   try {

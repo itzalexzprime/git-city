@@ -31,3 +31,8 @@ test('the website offers no downloads', () => {
   assert.deepEqual(groupRepos([{ name: 'a/one' }], [], 'b/two', false), [])
   assert.equal(groupRepos([{ name: 'a/one' }], [], '', false)[0].title, 'Ready to visit')
 })
+
+test('the page and the website offer the same functions', async () => {
+  const [local, website] = await Promise.all([import('../public/open.js'), import('../site/open.js').catch((e) => e)])
+  assert.deepEqual(Object.keys(website).sort(), Object.keys(local).sort())
+})

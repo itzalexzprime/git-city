@@ -42,11 +42,26 @@
 #switcher a { color: inherit; }
 #switcher a:hover { color: var(--ink); }
 
-#download { padding: 24px; }
+#signed-out, #get { flex: none; margin-top: 18px; }
+#signed-out button, #get button { width: calc(100% - 4px); height: 44px; margin: 0 2px 12px; border: 0; background: var(--mist); font: 400 18px/20px var(--pixel); cursor: pointer; transition: background-color 120ms var(--ease); }
+#signed-out button:hover { background: #e4e6e1; }
+#signed-out button.main, #get button.main { background: var(--ink); color: var(--mist); }
+#signed-out button.main:hover, #get button.main:hover { background: var(--slate); }
+#signed-out button:active, #get button:active { transform: translateY(1px); }
+#signed-out button:focus-visible, #get button:focus-visible { outline-offset: 4px; }
+#signed-in { flex: none; margin: 0; padding: 10px 24px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#signed-in b { color: var(--ink); font-weight: 500; }
+#signed-in button { margin-left: 8px; padding: 0; border: 0; background: none; text-decoration: underline; cursor: pointer; }
+#signed-in button:hover { color: var(--ink); }
+
+#code { width: fit-content; margin: 20px auto; font: 400 40px/48px var(--pixel); user-select: all; }
+#approve-text, #setup-text { margin-top: 12px; }
+#command { margin: 18px 2px; padding: 12px; background: #e9ebe7; --frame: var(--stone); font: 400 14px/20px ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40dvh; overflow-y: auto; user-select: all; }
+#download, #approve, #setup { padding: 24px; }
 #street { display: block; width: 100%; margin: 24px 0 12px; image-rendering: pixelated; }
 #status { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
-#stop { height: 36px; margin: 22px 0 2px 2px; padding: 0 16px; border: 0; background: var(--mist); font: 400 16px/20px var(--pixel); cursor: pointer; }
-#stop:hover { background: #e4e6e1; }
+#stop, #stop-sign-in, #setup-back { height: 36px; margin: 22px 0 2px 2px; padding: 0 16px; border: 0; background: var(--mist); font: 400 16px/20px var(--pixel); cursor: pointer; }
+#stop:hover, #stop-sign-in:hover, #setup-back:hover { background: #e4e6e1; }
 
 @media (max-width: 720px) {
   #switch { height: 36px; margin-top: 10px; }

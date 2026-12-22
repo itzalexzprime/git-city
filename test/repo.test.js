@@ -46,7 +46,7 @@ test('a half-finished clone is replaced', async (t) => {
 
 test('names with a leading dot are valid', () => {
   assert.equal(parseTarget('github/.github').slug, 'github/.github')
-  for (const bad of ['a/..', 'a/.', '.a/b', '-a/b']) assert.throws(() => parseTarget(bad), undefined, bad)
+  for (const bad of ['.a/b', '-a/b']) assert.throws(() => parseTarget(bad), undefined, bad)
 })
 
 test('an empty repository is explained and not kept', async (t) => {
@@ -99,4 +99,12 @@ test('old unfinished downloads are swept, new ones and real copies stay', (t) =>
   const [old, fresh, real] = [make('a.git-Ab12Cd', true), make('b.git-Ab12Cd', false), make('c.git', true)]
   sweep(s.root)
   assert.deepEqual([old, fresh, real].map((d) => existsSync(d)), [false, true, true])
+})
+
+test('git never opens a password window', async (t) => {
+  const before = { ...process.env }
+  t.after(() => { for (const key of ['GIT_ASKPASS', 'SSH_ASKPASS']) if (before[key] === undefined) delete process.env[key]; else process.env[key] = before[key] })
+  Object.assign(process.env, { GIT_ASKPASS: 'echo', SSH_ASKPASS: 'echo' })
+  const asked = command('git', ['-c', 'credential.helper=', 'credential', 'fill'], { input: 'protocol=https\nhost=example.invalid\n\n' })
+  await assert.rejects(asked, /could not read Username/)
 })

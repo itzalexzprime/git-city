@@ -15,10 +15,10 @@ const send = (port, path, { method = 'GET', body, ...headers } = {}) => new Prom
   }).on('error', reject).end(body)
 })
 
-async function setup(t, { fetch = async (target) => target.slug, repos } = {}) {
+async function setup(t, { fetch = async (target) => target.slug, repos, account } = {}) {
   const read = async () => ({ commits: [], files: [] })
   const library = createLibrary({ name: 'demo' }, { fetch, read })
-  const { server, port } = await startServer({ library, repos: repos ?? { saved: async () => [], mine: async () => [] } }, 0)
+  const { server, port } = await startServer({ library, repos: repos ?? { saved: async () => [], mine: async () => [] }, account }, 0)
   t.after(() => { server.closeAllConnections(); server.close() })
   const open = (repo, headers) => send(port, '/open', {
     method: 'POST', origin: `http://localhost:${port}`, 'content-type': 'application/json', body: JSON.stringify({ repo }), ...headers,
@@ -126,4 +126,26 @@ test('a pasted link in the address finds the opened city', async (t) => {
     assert.equal((await get(`/data.json?repo=${encodeURIComponent(repo)}`)).status, 200, repo)
   }
   assert.equal((await get('/data.json?repo=nonsense')).status, 404)
+})
+
+test('sign-in streams the code, and only the page may start it', async (t) => {
+  let starts = 0
+  let windows = 0
+  const account = {
+    get: async () => ({ login: 'octocat' }),
+    signIn: async ({ progress }) => { starts++; progress({ code: '6C1F-AB12', copied: true }); return 'octocat' },
+    signInWithPowerShell: async () => { windows++; return 'octocat' },
+  }
+  const { port, get } = await setup(t, { account })
+  const press = (headers) => send(port, '/sign-in', { method: 'POST', origin: `http://localhost:${port}`, 'content-type': 'application/json', body: '{}', ...headers })
+  assert.deepEqual((await press()).body.trim().split('\n').map((l) => JSON.parse(l)), [{ code: '6C1F-AB12', copied: true }, { done: 'octocat' }])
+  assert.equal((await press({ origin: 'https://evil.example' })).status, 403)
+  const window = (headers) => send(port, '/sign-in/powershell', { method: 'POST', origin: `http://localhost:${port}`, 'content-type': 'application/json', body: '{}', ...headers })
+  assert.equal((await window({ origin: 'https://evil.example' })).status, 403)
+  assert.equal(windows, 0)
+  assert.deepEqual(JSON.parse((await window()).body), { done: 'octocat' })
+  assert.equal((await get('/sign-in')).status, 404)
+  assert.equal(starts, 1)
+  assert.deepEqual(JSON.parse((await get('/account.json')).body), { login: 'octocat' })
+  assert.equal((await get('/account.json', { 'sec-fetch-site': 'cross-site' })).status, 403)
 })

@@ -40,10 +40,16 @@ async function askGitHub() {
   }
 }
 
-let asking = null
-
-// One question to GitHub at a time, however many pages ask.
-export function listMine() {
-  asking ??= askGitHub().finally(() => { asking = null })
-  return asking
+// Everyone who asks while a question is running gets the same answer. After forget(), it is asked anew.
+export function shareOne(question) {
+  let running = null
+  function ask() {
+    if (running) return running
+    const mine = question().finally(() => { if (running === mine) running = null })
+    running = mine
+    return mine
+  }
+  return { ask, forget: () => { running = null } }
 }
+
+export const mine = shareOne(askGitHub)

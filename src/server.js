@@ -39,23 +39,29 @@ async function readBody(req) {
   return JSON.parse(body)
 }
 
-// Streams one line of JSON per step, then { done } or { error }. Closing the connection stops the download.
-async function openRepo(req, res, library) {
-  const fromPage = req.headers.origin === `http://${req.headers.host}` && req.headers['content-type'] === 'application/json'
-  if (!fromPage) return res.writeHead(403).end('Forbidden')
-  const slug = parseSlug((await readBody(req).catch(() => null))?.repo)
-  if (!slug) return sendJson(res, 400, JSON.stringify({ error: 'Type a GitHub name like owner/repo.' }))
+const isFromPage = (req) => req.headers.origin === `http://${req.headers.host}` && req.headers['content-type'] === 'application/json'
+
+// Streams one line of JSON per step, then { done } or { error }. Closing the connection stops the work.
+async function stream(res, work) {
   const left = new AbortController()
   res.on('close', () => left.abort())
   const write = (line) => { if (!res.destroyed) res.write(`${JSON.stringify(line)}\n`) }
   res.writeHead(200, { ...HEADERS, 'content-type': 'application/x-ndjson' })
   try {
-    await library.open(slug, { progress: write, signal: left.signal })
-    write({ done: slug })
+    write({ done: await work({ progress: write, signal: left.signal }) })
   } catch (error) {
     write({ error: error.message })
   }
   return res.end()
+}
+
+async function openRepo(req, res, library) {
+  const slug = parseSlug((await readBody(req).catch(() => null))?.repo)
+  if (!slug) return sendJson(res, 400, JSON.stringify({ error: 'Type a GitHub name like owner/repo.' }))
+  return stream(res, async (options) => {
+    await library.open(slug, options)
+    return slug
+  })
 }
 
 async function sendList(res, list) {
@@ -71,14 +77,19 @@ async function sendFile(res, pathname) {
   return res.writeHead(200, { ...HEADERS, 'content-type': type }).end(body)
 }
 
-async function handle(req, res, { library, repos }) {
+async function handle(req, res, { library, repos, account }) {
   // Refuse foreign host names, so other websites cannot read your history through DNS tricks.
   if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '')) return res.writeHead(403).end('Forbidden')
   try {
     const url = new URL(req.url, 'http://localhost')
     const pathname = decodeURIComponent(url.pathname)
     const repo = url.searchParams.get('repo')
-    if (req.method === 'POST' && pathname === '/open') return await openRepo(req, res, library)
+    if (req.method === 'POST') {
+      if (!isFromPage(req)) return res.writeHead(403).end('Forbidden')
+      if (pathname === '/open') return await openRepo(req, res, library)
+      if (pathname === '/sign-in') return await stream(res, account.signIn)
+      if (pathname === '/sign-in/powershell' && account.signInWithPowerShell) return await stream(res, account.signInWithPowerShell)
+    }
     if (req.method !== 'GET') return res.writeHead(405).end('Method not allowed')
     // Another website may link here, but not start a download through that link or load anything else.
     if (/^(cross|same)-site$/.test(req.headers['sec-fetch-site'])) {
@@ -90,6 +101,7 @@ async function handle(req, res, { library, repos }) {
       const city = repo && !slug ? undefined : library.get(slug)
       return city ? sendJson(res, 200, city) : res.writeHead(404).end('Not found')
     }
+    if (pathname === '/account.json') return sendJson(res, 200, JSON.stringify(await account.get()))
     if (pathname === '/repos/saved.json') return await sendList(res, repos.saved)
     if (pathname === '/repos/mine.json') return await sendList(res, repos.mine)
     return await sendFile(res, pathname)
