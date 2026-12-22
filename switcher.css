@@ -1,0 +1,56 @@
+/* Four hard shadows make a pixel frame with stepped corners. */
+.frame { --edge: 2px; --frame: var(--ink); box-shadow: var(--edge) 0 var(--frame), calc(var(--edge) * -1) 0 var(--frame), 0 var(--edge) var(--frame), 0 calc(var(--edge) * -1) var(--frame); }
+
+#switch { display: flex; align-items: center; gap: 8px; height: 32px; margin: 14px 0 0 2px; padding: 0 12px 0 8px; border: 0; background: var(--mist); font: 400 16px/20px var(--pixel); cursor: pointer; pointer-events: auto; transition: background-color 120ms var(--ease); }
+#switch:hover { background: #e4e6e1; }
+#switch:active { transform: translateY(1px); }
+
+#switcher { --edge: 4px; width: min(560px, 100% - 40px); margin: auto; padding: 0; border: 0; background: var(--mist); color: var(--ink); overflow: visible; }
+#switcher::backdrop { background: rgb(201 204 200 / 72%); }
+#switcher[open] { animation: arrive 160ms steps(4); }
+@keyframes arrive { from { opacity: 0; transform: translateY(16px); } }
+#switcher h2 { font: 400 24px/32px var(--pixel); overflow-wrap: anywhere; }
+#switcher .note { color: var(--muted); font-size: 14px; }
+
+#choose { display: flex; flex-direction: column; height: min(600px, 100dvh - 48px); padding: 20px 0 0; }
+#choose > * { margin-inline: 24px; }
+#dismiss { position: absolute; top: 20px; right: 16px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: none; cursor: pointer; }
+#dismiss:hover { background: var(--line); }
+#wanted { flex: none; height: 40px; margin-top: 16px; padding: 0 12px; border: 0; border-radius: 0; background: #e9ebe7; font-size: 16px; appearance: none; }
+#wanted::-webkit-search-cancel-button { appearance: none; }
+#wanted::placeholder { color: var(--muted); opacity: 1; }
+#wanted:focus-visible { outline: 0; --frame: var(--ink); }
+#wanted:not(:focus-visible) { --frame: var(--stone); }
+#problem { margin-top: 16px; padding-left: 12px; border-left: 4px solid var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+
+#repos { flex: 1; min-height: 0; margin: 16px 0 0; padding: 0 16px 16px; overflow-y: auto; scrollbar-color: var(--stone) transparent; }
+#repos section + section, #repos section + .note { margin-top: 20px; }
+#repos h3, #repos > .note, #repos section > .note { padding: 0 8px 4px; }
+#repos h3 { font: 400 16px/20px var(--pixel); color: var(--muted); }
+#repos ul { list-style: none; padding: 0; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px; border: 0; background: none; text-align: left; cursor: pointer; }
+.row:hover { background: rgb(43 48 54 / 7%); }
+.row:focus-visible { outline-offset: -2px; }
+.row canvas { width: 32px; height: 32px; flex: none; image-rendering: pixelated; }
+.about { flex: 1; min-width: 0; display: grid; }
+.about > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name { font-weight: 500; }
+.mark { flex: none; color: var(--muted); font-size: 14px; }
+#repos kbd { flex: none; padding: 0 6px; background: var(--ink); color: var(--mist); font: 400 14px/20px var(--pixel); }
+
+#credits { flex: none; margin: 0; padding: 10px 24px 14px; border-top: 1px solid var(--line); }
+#switcher a { color: inherit; }
+#switcher a:hover { color: var(--ink); }
+
+#download { padding: 24px; }
+#street { display: block; width: 100%; margin: 24px 0 12px; image-rendering: pixelated; }
+#status { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+#stop { height: 36px; margin: 22px 0 2px 2px; padding: 0 16px; border: 0; background: var(--mist); font: 400 16px/20px var(--pixel); cursor: pointer; }
+#stop:hover { background: #e4e6e1; }
+
+@media (max-width: 720px) {
+  #switch { height: 36px; margin-top: 10px; }
+  #choose > * { margin-inline: 16px; }
+  #repos { margin-inline: 0; padding-inline: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { #switcher[open] { animation: none; } }
