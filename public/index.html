@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Git City</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="switcher.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+  </script>
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <canvas id="city" aria-label="City view. Drag to turn, scroll to zoom, click a building for details"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+
+  <header>
+    <h1 id="repo">Git City</h1>
+    <p id="summary">Reading history</p>
+    <button id="switch" class="frame" type="button" aria-haspopup="dialog">
+      <svg viewBox="0 0 8 8" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M5 0h1v1h1v1h1v1H7v1H6v1H5V3H0V2h5zM2 3h1v2h5v1H3v2H2V7H1V6H0V5h1V4h1z"/></svg>
+      Switch city
+    </button>
+  </header>
+
+  <aside id="side">
+    <ul id="legend">
+      <li><i class="key tall"></i>Taller has more lines</li>
+      <li><i class="key dark"></i>Darker changes more often</li>
+      <li><i class="key lit"></i>Lit windows changed recently</li>
+      <li><i class="key fire"></i>On fire had a bug fix</li>
+      <li><i class="key tree"></i>Trees grow where files were deleted</li>
+    </ul>
+    <input id="find" type="search" list="paths" placeholder="Find a file" aria-label="Find a file" autocomplete="off" spellcheck="false">
+    <datalist id="paths"></datalist>
+    <section id="details" aria-live="polite" hidden>
+      <button id="close" type="button" aria-label="Close details">
+        <svg viewBox="0 0 7 7" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 0h1v1H0zM1 1h1v1H1zM2 2h1v1H2zM3 3h1v1H3zM4 4h1v1H4zM5 5h1v1H5zM6 6h1v1H6zM6 0h1v1H6zM5 1h1v1H5zM4 2h1v1H4zM2 4h1v1H2zM1 5h1v1H1zM0 6h1v1H0z"/></svg>
+      </button>
+      <h2 id="file"></h2>
+      <dl>
+        <div><dt>Lines</dt><dd id="lines"></dd></div>
+        <div><dt>Changes</dt><dd id="changes"></dd></div>
+        <div><dt>Bug fixes</dt><dd id="fixes"></dd></div>
+      </dl>
+      <p id="last"></p>
+    </section>
+  </aside>
+
+  <footer>
+    <div id="bar">
+      <button id="play" type="button" aria-label="Play">
+        <svg viewBox="0 0 8 8" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true">
+          <path class="on-paused" fill="currentColor" d="M1 0h2v8H1zM3 1h2v6H3zM5 2h1v4H5zM6 3h1v2H6z"/>
+          <path class="on-playing" fill="currentColor" d="M1 0h2v8H1zM5 0h2v8H5z"/>
+        </svg>
+      </button>
+      <div id="caption">
+        <p id="subject"></p>
+        <p id="meta"></p>
+      </div>
+      <fieldset id="speed">
+        <legend class="hidden">Speed</legend>
+        <label><input type="radio" name="speed" value="slow"><span>Slow</span></label>
+        <label><input type="radio" name="speed" value="normal" checked><span>Normal</span></label>
+        <label><input type="radio" name="speed" value="fast"><span>Fast</span></label>
+      </fieldset>
+    </div>
+    <div id="timeline">
+      <canvas id="skyline"></canvas>
+      <input id="scrub" type="range" min="0" value="0" aria-label="Commit">
+    </div>
+  </footer>
+  <div id="tip" hidden></div>
+
+  <dialog id="switcher" class="frame" aria-labelledby="switch-title">
+    <form id="choose">
+      <h2 id="switch-title">Switch city</h2>
+      <input id="wanted" class="frame" type="search" placeholder="Find yours, or type any owner/repo" aria-label="Find a repository" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <p id="problem" role="alert" hidden></p>
+      <div id="repos"></div>
+      <p id="credits" class="note">Trees and lamps by <a href="https://polyfork.dev">Polyfork</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, recolored. <a href="https://github.com/itzalexzprime/git-city">Source code</a></p>
+      <button id="dismiss" type="button" aria-label="Close">
+        <svg viewBox="0 0 7 7" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 0h1v1H0zM1 1h1v1H1zM2 2h1v1H2zM3 3h1v1H3zM4 4h1v1H4zM5 5h1v1H5zM6 6h1v1H6zM6 0h1v1H6zM5 1h1v1H5zM4 2h1v1H4zM2 4h1v1H2zM1 5h1v1H1zM0 6h1v1H0z"/></svg>
+      </button>
+    </form>
+    <div id="download" hidden>
+      <h2 id="target"></h2>
+      <canvas id="street" width="256" height="17" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100"></canvas>
+      <p id="status"><span id="doing" aria-live="polite"></span><span id="percent" aria-hidden="true"></span></p>
+      <button id="stop" class="frame" type="button">Cancel</button>
+    </div>
+  </dialog>
+</body>
+</html>
