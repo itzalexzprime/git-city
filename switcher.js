@@ -1,5 +1,5 @@
 import { drawStreet, houseIcon } from './houses.js'
-import { CAN_DOWNLOAD, loadList, openRepo } from './open.js'
+import { CAN_DOWNLOAD, loadAccount, loadList, openRepo, setupCommand, signIn, signInWithPowerShell } from './open.js'
 import { parseSlug } from './slug.js'
 
 const $ = (id) => document.getElementById(id)
@@ -36,21 +36,16 @@ export function groupRepos(saved, mine, typed, canDownload = true) {
   return exactFirst(groups.map((g) => ({ ...g, repos: exactFirst(g.repos, isExact) })), (g) => isExact(g.repos[0]))
 }
 
-function invitation() {
-  const note = el('p', 'note', 'To build a city from any repository, ')
-  const link = el('a', '', 'run Git City on your computer')
-  link.href = 'https://github.com/itzalexzprime/git-city#readme'
-  note.append(link)
-  return note
-}
-
 export function createSwitcher() {
   const dialog = $('switcher')
   const search = $('wanted')
   const lists = { saved: { repos: [] }, mine: { repos: [], loading: true } }
   let current = null
   if (!CAN_DOWNLOAD) search.placeholder = 'Find a city'
-  let download = null
+  let task = null // the download or sign-in that is running
+  let account = {}
+  let rounds = 0 // answers to an older refresh are ignored
+  let blocked = null // what could not be opened while signed out
 
   function row(repo, isFirst) {
     const button = el('button', 'row')
@@ -88,20 +83,30 @@ export function createSwitcher() {
       nodes.push(section)
     }
     if (!shown && !lists.mine.loading) nodes.push(el('p', 'note', CAN_DOWNLOAD ? 'No match. To open any other repository, type owner/repo' : 'This city is not on the website'))
-    if (!CAN_DOWNLOAD) nodes.push(invitation())
     if (lists.mine.loading) nodes.push(el('p', 'note', 'Loading your GitHub repositories'))
-    if (lists.mine.error) nodes.push(el('p', 'note', lists.mine.error))
+    if (lists.mine.error && account.login !== null) nodes.push(el('p', 'note', lists.mine.error))
     $('repos').replaceChildren(...nodes)
     if (focused) [...$('repos').querySelectorAll('.row')].find((r) => r.dataset.name === focused)?.focus()
   }
 
   function refresh() {
+    const round = ++rounds
     for (const name of ['saved', 'mine']) {
       loadList(name).then((list) => {
+        if (round !== rounds) return
         lists[name] = list
         render()
       })
     }
+    loadAccount().then((found) => {
+      if (round !== rounds) return
+      account = found
+      $('login').textContent = account.login ?? ''
+      $('signed-in').hidden = !account.login
+      $('signed-out').hidden = account.login !== null
+      $('sign-in-shell').hidden = $('other-account-shell').hidden = !account.powershell
+      render()
+    })
   }
 
   function showProblem(message) {
@@ -109,26 +114,28 @@ export function createSwitcher() {
     $('problem').hidden = !message
   }
 
-  function showDownload(on) {
-    $('choose').hidden = on
-    $('download').hidden = !on
-    if (on) $('stop').focus()
-    else search.focus()
+  function showPanel(name, focus) {
+    for (const id of ['choose', 'download', 'approve', 'setup']) $(id).hidden = id !== name
+    if (!dialog.open) dialog.showModal()
+    focus.focus()
+  }
+
+  function startTask() {
+    task?.abort()
+    task = new AbortController()
+    return task
   }
 
   function open(problem) {
     showProblem(problem)
-    if (!dialog.open) dialog.showModal()
-    showDownload(false)
+    showPanel('choose', search)
     render()
     refresh()
   }
 
   // Shows the street being built. Resolves true once the city is ready.
   async function fetchCity(name) {
-    const controller = new AbortController()
-    download?.abort()
-    download = controller
+    const controller = startTask()
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     let state = { text: 'Contacting GitHub' }
     let step = 0
@@ -141,15 +148,15 @@ export function createSwitcher() {
     }
     $('target').textContent = name
     showProblem()
-    if (!dialog.open) dialog.showModal()
-    showDownload(true)
+    showPanel('download', $('stop'))
     draw()
     const timer = setInterval(() => { if (!calm) step++; draw() }, STEP_MS)
     const result = await openRepo(name, { signal: controller.signal, progress: (p) => { state = p } })
     clearInterval(timer)
-    if (download !== controller) return false
-    download = null
+    if (task !== controller) return false
+    task = null
     if (result.done) return true
+    blocked = result.error ? name : null
     if (dialog.open) open(result.error)
     return false
   }
@@ -160,31 +167,81 @@ export function createSwitcher() {
     location.assign(repo.home ? './' : repoUrl(repo.name))
   }
 
-  const stop = () => download?.abort()
+  function showCode({ code, copied, window }) {
+    if (window) {
+      $('approve-text').textContent = 'A PowerShell window opened. Follow the steps there, and this page goes on by itself.'
+      return
+    }
+    $('code').textContent = code
+    $('code').hidden = $('approve-help').hidden = false
+    $('approve-text').textContent = copied
+      ? 'GitHub opened in your browser. Paste this code there and approve. It is already copied.'
+      : 'GitHub opened in your browser. Type this code there and approve.'
+  }
+
+  // One press: gets a code, opens GitHub, waits for the approval, then goes on with what was wanted.
+  async function startSignIn(method) {
+    const wanted = account.login === null ? blocked : null
+    const controller = startTask()
+    $('approve-text').textContent = method === signIn ? 'Getting a code from GitHub' : 'Opening PowerShell'
+    $('code').hidden = $('approve-help').hidden = true
+    showPanel('approve', $('stop-sign-in'))
+    const result = await method({ signal: controller.signal, progress: showCode })
+    if (task !== controller) return
+    task = null
+    if (!dialog.open) return
+    if (result.done) lists.mine = { repos: [], loading: true }
+    open(result.error)
+    if (result.done && wanted) choose({ name: wanted })
+  }
+
+  // On the website: hands over one command that sets everything up on the visitor's computer.
+  async function showSetup() {
+    const { app, text } = setupCommand
+    $('setup-title').textContent = `Sign in with ${app}`
+    $('command').textContent = text
+    const copied = await navigator.clipboard.writeText(text).then(() => true, () => false)
+    $('setup-text').textContent = `${copied ? 'Command copied.' : 'Copy this command.'} Open ${app}, paste it and press Enter. It downloads Git City, signs you in to GitHub and opens your cities.`
+    showPanel('setup', $('setup-back'))
+  }
+
+  if (setupCommand) {
+    $('get').hidden = false
+    $('get-command').textContent = `Sign in with ${setupCommand.app}`
+    $('get-command').addEventListener('click', showSetup)
+    $('setup-back').addEventListener('click', () => open())
+  }
+
+  const stop = () => task?.abort()
 
   $('switch').addEventListener('click', () => {
+    blocked = null
     search.value = ''
     open()
   })
   $('dismiss').addEventListener('click', () => dialog.close())
-  $('stop').addEventListener('click', stop)
-  // The Enter that started the download may still be held down.
-  $('stop').addEventListener('keydown', (e) => { if (e.repeat) e.preventDefault() })
+  for (const id of ['sign-in', 'other-account']) $(id).addEventListener('click', () => startSignIn(signIn))
+  for (const id of ['sign-in-shell', 'other-account-shell']) $(id).addEventListener('click', () => startSignIn(signInWithPowerShell))
+  for (const button of [$('stop'), $('stop-sign-in')]) {
+    button.addEventListener('click', stop)
+    // The Enter that started it may still be held down.
+    button.addEventListener('keydown', (e) => { if (e.repeat) e.preventDefault() })
+  }
   dialog.addEventListener('close', stop)
   dialog.addEventListener('cancel', (e) => {
-    if (!download) return
+    if (!task) return
     e.preventDefault()
     stop()
   })
-  dialog.addEventListener('pointerdown', (e) => { if (e.target === dialog && !download) dialog.close() })
-  search.addEventListener('input', () => { showProblem(); render(); $('repos').scrollTop = 0 })
+  dialog.addEventListener('pointerdown', (e) => { if (e.target === dialog && !task) dialog.close() })
+  search.addEventListener('input', () => { blocked = null; showProblem(); render(); $('repos').scrollTop = 0 })
   $('choose').addEventListener('submit', (e) => {
     e.preventDefault()
     if (search.value.trim()) $('repos').querySelector('.row')?.click()
   })
   dialog.addEventListener('keydown', (e) => {
     const move = { ArrowDown: 1, ArrowUp: -1 }[e.key]
-    if (!move || download) return
+    if (!move || $('choose').hidden) return
     e.preventDefault()
     const stops = [search, ...$('repos').querySelectorAll('.row')]
     const at = Math.max(0, stops.indexOf(document.activeElement))
